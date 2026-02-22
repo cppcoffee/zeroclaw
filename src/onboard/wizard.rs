@@ -2451,9 +2451,13 @@ fn setup_project_context() -> Result<ProjectContext> {
     print_bullet("Press Enter to accept defaults.");
     println!();
 
+    let default_user = std::env::var("USER")
+        .or_else(|_| std::env::var("USERNAME"))
+        .unwrap_or_else(|_| "User".into());
+
     let user_name: String = Input::new()
         .with_prompt("  Your name")
-        .default("User".into())
+        .default(default_user)
         .interact_text()?;
 
     let tz_options = vec![
@@ -2463,7 +2467,10 @@ fn setup_project_context() -> Result<ProjectContext> {
         "US/Pacific (PST/PDT)",
         "Europe/London (GMT/BST)",
         "Europe/Berlin (CET/CEST)",
+        "Asia/Kolkata (IST)",
+        "Asia/Shanghai (CST)",
         "Asia/Tokyo (JST)",
+        "Australia/Sydney (AEST/AEDT)",
         "UTC",
         "Other (type manually)",
     ];
