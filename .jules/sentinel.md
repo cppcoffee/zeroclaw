@@ -1,0 +1,4 @@
+## 2026-02-19 - IP Spoofing via X-Forwarded-For
+**Vulnerability:** The gateway rate limiter blindly accepted the first IP address in the `X-Forwarded-For` header. An attacker could spoof their IP by sending `X-Forwarded-For: fake_ip`, which the upstream proxy (e.g. Cloudflare) would append to, resulting in `fake_ip, real_ip`. The naive parser picked `fake_ip`.
+**Learning:** Standard behavior of proxies is to *append* to the header. Trusting the left-most value implies trusting the *entire* chain, including the client. When only the immediate upstream proxy is trusted, the *last* IP in the list (added by that proxy) is the only trustworthy source of truth for the client's address (or the address of the untrusted proxy before it).
+**Prevention:** When parsing `X-Forwarded-For` behind a trusted proxy, always iterate from right-to-left (reverse) to find the client IP.

@@ -223,7 +223,10 @@ fn parse_client_ip(value: &str) -> Option<IpAddr> {
 
 fn forwarded_client_ip(headers: &HeaderMap) -> Option<IpAddr> {
     if let Some(xff) = headers.get("X-Forwarded-For").and_then(|v| v.to_str().ok()) {
-        for candidate in xff.split(',') {
+        // Iterate in reverse (right-to-left) to find the nearest trusted proxy's
+        // client IP. This prevents spoofing where an attacker sends a fake IP
+        // in X-Forwarded-For which gets prepended to the real IP.
+        for candidate in xff.split(',').rev() {
             if let Some(ip) = parse_client_ip(candidate) {
                 return Some(ip);
             }
@@ -1397,6 +1400,22 @@ mod tests {
     }
 
     #[test]
+    fn client_key_prevents_spoofing_by_using_last_ip() {
+        let peer = SocketAddr::from(([10, 0, 0, 5], 3000));
+        let mut headers = HeaderMap::new();
+        // Attacker sends: X-Forwarded-For: 1.2.3.4 (fake)
+        // Proxy appends: , 203.0.113.11 (real)
+        headers.insert(
+            "X-Forwarded-For",
+            HeaderValue::from_static("1.2.3.4, 203.0.113.11"),
+        );
+
+        // Now returns "203.0.113.11" (the real IP) because it picks the last one.
+        let key = client_key_from_request(Some(peer), &headers, true);
+        assert_eq!(key, "203.0.113.11", "Should pick the last IP (real client IP from trusted proxy)");
+    }
+
+    #[test]
     fn client_key_defaults_to_peer_addr_when_untrusted_proxy_mode() {
         let peer = SocketAddr::from(([10, 0, 0, 5], 3000));
         let mut headers = HeaderMap::new();
@@ -1419,7 +1438,7 @@ mod tests {
         );
 
         let key = client_key_from_request(Some(peer), &headers, true);
-        assert_eq!(key, "198.51.100.10");
+        assert_eq!(key, "203.0.113.11");
     }
 
     #[test]
