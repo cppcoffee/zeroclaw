@@ -31,14 +31,20 @@ pub struct XmlToolDispatcher;
 
 impl XmlToolDispatcher {
     fn parse_xml_tool_calls(response: &str) -> (String, Vec<ParsedToolCall>) {
-        let mut text_parts = Vec::new();
+        // Optimization: Use a single buffer for text accumulation to avoid allocations
+        // from intermediate strings and vector resizing.
+        let mut text_output = String::with_capacity(response.len());
         let mut calls = Vec::new();
         let mut remaining = response;
 
         while let Some(start) = remaining.find("<tool_call>") {
             let before = &remaining[..start];
-            if !before.trim().is_empty() {
-                text_parts.push(before.trim().to_string());
+            let trimmed_before = before.trim();
+            if !trimmed_before.is_empty() {
+                if !text_output.is_empty() {
+                    text_output.push('\n');
+                }
+                text_output.push_str(trimmed_before);
             }
 
             if let Some(end) = remaining[start..].find("</tool_call>") {
@@ -74,11 +80,15 @@ impl XmlToolDispatcher {
             }
         }
 
-        if !remaining.trim().is_empty() {
-            text_parts.push(remaining.trim().to_string());
+        let trimmed_remaining = remaining.trim();
+        if !trimmed_remaining.is_empty() {
+            if !text_output.is_empty() {
+                text_output.push('\n');
+            }
+            text_output.push_str(trimmed_remaining);
         }
 
-        (text_parts.join("\n"), calls)
+        (text_output, calls)
     }
 
     pub fn tool_specs(tools: &[Box<dyn Tool>]) -> Vec<ToolSpec> {
